@@ -26,6 +26,8 @@
 #include "telemetry.h"
 #include "uart_link.h"
 #include "command_protocol.h"
+#include "control_manager.h"
+#include "motion_controller.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -228,6 +230,14 @@ int main(void)
 
   DEBUG_BOOT_STAGE(20);
   General_Init();
+
+  /* Initialize remote motion-controller state. */
+  MotionController_Init();
+
+  /* Initialize safety manager.
+   * Main drive remains physically disabled.
+   */
+  ControlManager_Init();
 
   /* Register application-level protocol handling. */
   CommandProtocol_Init();
@@ -1024,8 +1034,13 @@ void StartWheelTask(void *argument)
 
         previous_update = now;
 
-        // Update motion profile and wheel-speed PID.
+        /* Update any existing chassis motion primitive. */
         Chassis_MotionUpdate();
+
+        /* Apply remote velocity only when safety permits. */
+        MotionController_Update();
+
+        /* Run encoder and wheel-speed control. */
         Chassis_Update();
 
         next_wake += 20U;
@@ -1070,6 +1085,9 @@ void StartTelemetryTask(void *argument)
 
     for (;;)
     {
+        /* Check watchdog before accepting new commands. */
+        ControlManager_Process();
+
         /* Process received UART frames and TX DMA queue. */
         UARTLink_Process();
 

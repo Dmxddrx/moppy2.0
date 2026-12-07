@@ -1,4 +1,5 @@
 #include "lidar_uart.h"
+#include "uart_link.h"
 
 #if LIDAR_DIAGNOSTICS
     #define LIDAR_DIAG_INC(counter) ((counter)++)
@@ -522,7 +523,29 @@ void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
     uint32_t error_code;
 #endif
 
-    if ((huart == NULL) || (huart->Instance != USART3))
+    if (huart == NULL)
+    {
+        return;
+    }
+
+
+    /* ========================================================
+     * USART2 — RASPBERRY PI COMMUNICATION LINK
+     * ======================================================== */
+
+    if (huart->Instance == USART2)
+    {
+        UARTLink_OnUartErrorFromISR(huart);
+        return;
+    }
+
+
+    /* ========================================================
+     * USART3 — LIDAR
+     * Preserve existing LiDAR error handling.
+     * ======================================================== */
+
+    if (huart->Instance != USART3)
     {
         return;
     }
@@ -543,9 +566,8 @@ void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
 #endif
 
     /*
-     * HAL handles the UART/DMA error.
-     * Request a restart from the main loop instead of restarting
-     * reception inside the callback.
+     * Request LiDAR RX recovery from task context.
+     * Do not restart DMA inside this callback.
      */
     lidar_uart_restart_pending = 1U;
 }

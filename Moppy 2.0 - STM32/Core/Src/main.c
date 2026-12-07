@@ -24,6 +24,8 @@
 /* USER CODE BEGIN Includes */
 #include "general.h"
 #include "telemetry.h"
+#include "uart_link.h"
+#include "command_protocol.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -106,17 +108,6 @@ volatile uint32_t debug_chassis_dt_ms = 0U;
 volatile uint32_t debug_chassis_dt_max_ms = 0U;
 volatile uint32_t debug_chassis_late_count = 0U;
 
-/* Temporary USART2 link-test reception state. */
-static uint8_t uart2_rx_byte = 0U;
-static uint8_t uart2_rx_line[8] = {0};
-
-static uint8_t uart2_rx_line_len = 0U;
-static uint8_t uart2_discard_line = 0U;
-
-static volatile uint8_t uart2_ping_pending = 0U;
-
-volatile uint32_t uart2_test_pong_count = 0U;
-volatile uint32_t uart2_test_tx_errors = 0U;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -238,19 +229,17 @@ int main(void)
   DEBUG_BOOT_STAGE(20);
   General_Init();
 
-  DEBUG_BOOT_STAGE(21);
+  /* Register application-level protocol handling. */
+  CommandProtocol_Init();
+
+  /* Initialize encoder telemetry baseline. */
   Telemetry_Init();
 
-  /* Start temporary USART2 PING reception. */
-  if (HAL_UART_Receive_IT(
-          &huart2,
-          &uart2_rx_byte,
-          1U
-      ) != HAL_OK)
+  /* Start permanent USART2 circular DMA reception. */
+  if (!UARTLink_Init())
   {
       Error_Handler();
   }
-
   /* USER CODE END 2 */
 
   /* Init scheduler */
@@ -971,58 +960,12 @@ static void MX_GPIO_Init(void)
 
 /* USER CODE BEGIN 4 */
 /* ============================================================
- * USART2 TEMPORARY UART LINK TEST
- * Receives ASCII PING commands from Raspberry Pi.
+ * USART2 TX DMA COMPLETION
  * ============================================================ */
 
-void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
+void HAL_UART_TxCpltCallback(UART_HandleTypeDef *huart)
 {
-    if ((huart == NULL) || (huart->Instance != USART2))
-    {
-        return;
-    }
-
-    uint8_t received = uart2_rx_byte;
-
-    if (received == '\r')
-    {
-        /* Ignore carriage return. */
-    }
-    else if (received == '\n')
-    {
-        if ((uart2_discard_line == 0U) &&
-            (uart2_rx_line_len == 4U) &&
-            (uart2_rx_line[0] == 'P') &&
-            (uart2_rx_line[1] == 'I') &&
-            (uart2_rx_line[2] == 'N') &&
-            (uart2_rx_line[3] == 'G'))
-        {
-            uart2_ping_pending = 1U;
-        }
-
-        uart2_rx_line_len = 0U;
-        uart2_discard_line = 0U;
-    }
-    else if (uart2_discard_line == 0U)
-    {
-        if (uart2_rx_line_len < sizeof(uart2_rx_line))
-        {
-            uart2_rx_line[uart2_rx_line_len++] = received;
-        }
-        else
-        {
-            /* Discard an oversized incoming line. */
-            uart2_rx_line_len = 0U;
-            uart2_discard_line = 1U;
-        }
-    }
-
-    /* Receive the next byte. */
-    (void)HAL_UART_Receive_IT(
-        &huart2,
-        &uart2_rx_byte,
-        1U
-    );
+    UARTLink_OnTxCompleteFromISR(huart);
 }
 /* USER CODE END 4 */
 
@@ -1123,35 +1066,14 @@ void StartTelemetryTask(void *argument)
 {
   /* USER CODE BEGIN StartTelemetryTask */
   /* Infinite loop */
-	 (void)argument;
+    (void)argument;
 
-	    static const uint8_t pong_message[] = "PONG\r\n";
+    for (;;)
+    {
+        UARTLink_Process();
 
-	    for (;;)
-	    {
-	        if (uart2_ping_pending != 0U)
-	        {
-	            uart2_ping_pending = 0U;
-
-	            HAL_StatusTypeDef status = HAL_UART_Transmit(
-	                &huart2,
-	                (uint8_t *)pong_message,
-	                sizeof(pong_message) - 1U,
-	                100U
-	            );
-
-	            if (status == HAL_OK)
-	            {
-	                uart2_test_pong_count++;
-	            }
-	            else
-	            {
-	                uart2_test_tx_errors++;
-	            }
-	        }
-
-	        osDelay(1U);
-	    }
+        osDelay(1U);
+    }
   /* USER CODE END StartTelemetryTask */
 }
 

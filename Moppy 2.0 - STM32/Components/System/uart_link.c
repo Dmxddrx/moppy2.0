@@ -700,6 +700,7 @@ void UARTLink_OnTxCompleteFromISR(
  * Called from the existing HAL_UART_ErrorCallback().
  * ============================================================ */
 
+
 void UARTLink_OnUartErrorFromISR(
     UART_HandleTypeDef *huart
 )
@@ -711,17 +712,27 @@ void UARTLink_OnUartErrorFromISR(
 
     uart_link_dbg_uart_errors++;
 
-    /* Request RX recovery from task context. */
-    rx_restart_pending = 1U;
+    /*
+     * Request RX recovery only if the RX DMA transfer
+     * has actually stopped.
+     *
+     * A TX DMA error must not interrupt healthy RX DMA.
+     */
+    if ((huart->hdmarx != NULL) &&
+        ((huart->RxState == HAL_UART_STATE_READY) ||
+         (huart->hdmarx->State == HAL_DMA_STATE_READY)))
+    {
+        rx_restart_pending = 1U;
+    }
 
     /*
-     * Identify a failed TX DMA separately from an RX error.
+     * Detect a failed TX DMA transfer.
      */
-    if (((huart->ErrorCode & HAL_UART_ERROR_DMA) != 0U) &&
-        (tx_active != 0U) &&
+    if ((tx_active != 0U) &&
         (huart->hdmatx != NULL) &&
         (huart->hdmatx->State == HAL_DMA_STATE_READY))
     {
         tx_error_pending = 1U;
     }
 }
+

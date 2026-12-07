@@ -30,6 +30,7 @@ typedef enum
 {
     COMMAND_STATUS_OK                  = 0x00U,
     COMMAND_STATUS_OUTPUT_INHIBITED    = 0x01U,
+    COMMAND_STATUS_ARM_PENDING         = 0x02U,
 
     COMMAND_ERROR_BAD_LENGTH           = 0x80U,
     COMMAND_ERROR_UNKNOWN_OPCODE       = 0x81U,

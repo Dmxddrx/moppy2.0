@@ -1034,14 +1034,26 @@ void StartWheelTask(void *argument)
 
         previous_update = now;
 
-        /* Update any existing chassis motion primitive. */
-        Chassis_MotionUpdate();
+        /*
+         * Keep watchdog and all chassis/PWM control in WheelTask.
+         * The task first handles an immediate safety timeout, then performs
+         * any pending chassis reset/ARM preparation before motor updates.
+         */
+        ControlManager_Process();
+        ControlManager_WheelTaskStep();
 
-        /* Apply remote velocity only when safety permits. */
-        MotionController_Update();
-
-        /* Run encoder and wheel-speed control. */
-        Chassis_Update();
+        if (ControlManager_IsDriveOutputEnabled())
+        {
+            /* Only an enabled, prepared drive may run chassis/PID updates. */
+            Chassis_MotionUpdate();
+            MotionController_Update();
+            Chassis_Update();
+        }
+        else
+        {
+            /* Never call Chassis_Update while the drive output is inhibited. */
+            MotionController_Update();
+        }
 
         next_wake += 20U;
         (void)osDelayUntil(next_wake);
@@ -1085,9 +1097,6 @@ void StartTelemetryTask(void *argument)
 
     for (;;)
     {
-        /* Check watchdog before accepting new commands. */
-        ControlManager_Process();
-
         /* Process received UART frames and TX DMA queue. */
         UARTLink_Process();
 

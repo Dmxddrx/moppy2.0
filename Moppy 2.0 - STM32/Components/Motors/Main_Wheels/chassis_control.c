@@ -243,6 +243,10 @@ static void Chassis_MotionStopNow(void)
     last_error_L = 0;
     last_error_R = 0;
 
+    /* Re-baseline encoders after a disabled interval / safety reset. */
+    last_enc_L = MainWheels_GetLeftEncoder();
+    last_enc_R = MainWheels_GetRightEncoder();
+
     MainWheels_Stop();
 }
 

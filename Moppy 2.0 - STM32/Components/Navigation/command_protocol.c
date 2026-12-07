@@ -176,6 +176,14 @@ static void process_arm(
             COMMAND_STATUS_OUTPUT_INHIBITED
         );
     }
+    else if (result == CONTROL_MANAGER_RESULT_ARM_PENDING)
+    {
+        send_ack(
+            frame->sequence,
+            opcode,
+            COMMAND_STATUS_ARM_PENDING
+        );
+    }
     else
     {
         send_ack(
@@ -328,11 +336,21 @@ static void process_set_velocity(
 
     if (!ControlManager_IsDriveOutputEnabled())
     {
+#if CONTROL_MANAGER_ALLOW_DRIVE_OUTPUT
+        send_ack(
+            frame->sequence,
+            opcode,
+            ControlManager_IsArmPending()
+                ? COMMAND_STATUS_ARM_PENDING
+                : COMMAND_STATUS_OUTPUT_INHIBITED
+        );
+#else
         send_ack(
             frame->sequence,
             opcode,
             COMMAND_STATUS_OUTPUT_INHIBITED
         );
+#endif
     }
     else
     {

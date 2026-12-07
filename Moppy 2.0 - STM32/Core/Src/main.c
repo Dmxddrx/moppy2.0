@@ -1070,7 +1070,11 @@ void StartTelemetryTask(void *argument)
 
     for (;;)
     {
+        /* Process received UART frames and TX DMA queue. */
         UARTLink_Process();
+
+        /* Generate and queue periodic telemetry. */
+        Telemetry_TaskStep();
 
         osDelay(1U);
     }
